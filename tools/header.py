@@ -5,15 +5,14 @@ Edit the CONTENT block, then run from the repository root:
     pip install fonttools brotli
     python tools/header.py
 
-The name is drawn with custom geometric letterforms defined below. The
-other text uses Space Grotesk and DM Mono, subset to the characters in use
-and embedded, because GitHub serves README images without external fonts.
-The glitch is generated from a fixed seed, so every build is identical.
+Fonts are subset to the characters in use and embedded, because GitHub
+serves README images without access to external fonts. Archivo is stored as
+a static instance of the variable font (wdth 125, wght 800). Every random
+element comes from a fixed seed, so builds are identical.
 """
 
 import base64
 import io
-import math
 import random
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -26,296 +25,317 @@ FONTS = ROOT / "tools" / "fonts"
 
 # ---- CONTENT ---------------------------------------------------------------
 
+HANDLE = "ENZF4"
+REGION = "BR"
+STACK = [("C#/.NET", "purple"), ("REACT", "lime"), ("ORACLE", "green"), ("KAFKA", "blue")]
+TABS = ["PROFILE", "STACK", "CONTACT"]
 NAME = "ENZO FARIAS"
-ROWS = ["FULL STACK", "DEVELOPER"]
-TOP = ["ENZF4", "BRAZIL", "LINKEDIN.COM/IN/ENZOFARIASREGO"]
-CAPTION = ("01.", "BACKEND, DATA AND INTERFACE, END TO END.")
-FOOT_LEFT = ["ENZO FARIAS", "GITHUB.COM/ENZF4"]
-FOOT_RIGHT = ["C#/.NET  REACT", "ORACLE  KAFKA"]
-SEED = 4
+ROLE = "FULL STACK DEVELOPER  |  BRAZIL"
+REVIEW = "STACK REVIEW [START]"
+SOURCE = ["SOURCE ID ENZF4", "GROUP FULL-STACK"]
+CORNER = "PROFILE [ACTIVE]"
+KEYS = [("G", "github.com/Enzf4"), ("L", "linkedin.com/in/enzofariasrego")]
+SEED = 7
 
 # ---- STYLE -----------------------------------------------------------------
 
-W, H = 880, 600
-SPLIT = 318
-LIME, INK, PAPER = "#CCFF00", "#0B0B0C", "#EDF4F3"
-BLUE, RED = "#2B2BFF", "#FF2B4A"
-M = 40  # outer margin
-
-# ---- LETTERFORMS -----------------------------------------------------------
-# Units: cap height GH, standard width 6. Each glyph is a list of polygons
-# and is clipped to its bounding box with chamfered corners.
-
-GH, S, T = 15.0, 1.9, 1.9  # height, vertical stem, horizontal bar
-MID = (GH - T) / 2
-
-
-def box(x, y, w, h):
-    return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
-
-
-def octagon(x, y, w, h, c):
-    return [(x + c, y), (x + w - c, y), (x + w, y + c), (x + w, y + h - c),
-            (x + w - c, y + h), (x + c, y + h), (x, y + h - c), (x, y + c)]
-
-
-GLYPHS = {
-    "E": (6, [box(0, 0, S, GH), box(0, 0, 6, T), box(0, MID, 5, T), box(0, GH - T, 6, T)], 1.0),
-    "F": (6, [box(0, 0, S, GH), box(0, 0, 6, T), box(0, MID, 5, T)], 1.0),
-    "N": (6, [box(0, 0, S, GH), box(6 - S, 0, S, GH),
-              [(0, 0), (S + 0.4, 0), (6, GH), (6 - S - 0.4, GH)]], 1.0),
-    "Z": (6, [box(0, 0, 6, T), box(0, GH - T, 6, T),
-              [(6 - S - 0.4, T - 0.01), (6, T - 0.01), (S + 0.4, GH - T + 0.01), (0, GH - T + 0.01)]], 1.0),
-    "O": (6, None, 1.6),
-    "A": (6, [box(0, 0, S, GH), box(6 - S, 0, S, GH), box(0, 0, 6, T), box(0, MID + 1, 6, T)], 2.6),
-    "R": (6, [box(0, 0, S, GH), box(0, 0, 6, T), box(6 - S, 0, S, MID + T), box(0, MID, 6, T),
-              [(2.4, MID + T), (2.4 + S + 0.3, MID + T), (6, GH), (6 - S - 0.3, GH)]], 1.0),
-    "I": (S, [box(0, 0, S, GH)], 0.5),
-    "S": (6, [box(0, 0, 6, T), box(0, 0, S, MID + T), box(0, MID, 6, T),
-              box(6 - S, MID, S, GH - MID), box(0, GH - T, 6, T)], 1.6),
+W, H = 880, 480
+BAR_TOP, BAR_BOT = 56, 428
+C = {
+    "bg": "#0D100F", "bar": "#111315", "line": "#26292C",
+    "text": "#ECEDEA", "muted": "#8A8F93", "ink": "#0B0C0C",
+    "lime": "#C8F22A", "teal": "#2FC7A6", "chip": "#D8D9D6", "bronze": "#B48C6C",
+    "purple": "#A774FF", "green": "#33D68E", "blue": "#4F8CFF", "tab": "#2A2D30",
 }
-TRACK, SPACE = 0.9, 3.2
-NAME_GAP = [0.0]
+
+FACES = {
+    "serif": ("InstrumentSerif-Regular.woff2", 0.0),
+    "wide": ("Archivo-ExpandedExtraBold.woff2", 0.0),
+    "mono": ("DMMono-Regular.woff2", 0.02),
+    "monob": ("DMMono-Medium.woff2", 0.04),
+}
+
+# ---- TEXT METRICS ----------------------------------------------------------
+
+_fonts = {}
 
 
-def pts(poly, ox, oy, u):
-    return " ".join(f"{ox + x * u:.2f},{oy + y * u:.2f}" for x, y in poly)
+def font(family):
+    if family not in _fonts:
+        _fonts[family] = TTFont(FONTS / FACES[family][0])
+    return _fonts[family]
 
 
-def name_glyphs(text, x0, y0, total_width):
-    units = sum(SPACE if ch == " " else GLYPHS[ch][0] for ch in text)
-    units += TRACK * (len(text) - 1)
-    u = total_width / units
-    defs, shapes, x = [], [], x0
-    for i, ch in enumerate(text):
-        if ch == " ":
-            NAME_GAP[0] = x + SPACE * u / 2
-            x += (SPACE + TRACK) * u
-            continue
-        gw, polys, c = GLYPHS[ch]
-        cid = f"g{i}"
-        defs.append(f'<clipPath id="{cid}"><polygon points="{pts(octagon(0, 0, gw, GH, c), x, y0, u)}"/></clipPath>')
-        if polys is None:  # O: chamfered ring
-            outer = octagon(0, 0, gw, GH, c)
-            inner = octagon(S, T, gw - 2 * S, GH - 2 * T, 0.7)
-            d = "M" + pts(outer, x, y0, u) + "Z M" + pts(inner, x, y0, u) + "Z"
-            shapes.append(f'<path fill-rule="evenodd" d="{d}"/>')
-        else:
-            body = "".join(f'<polygon points="{pts(p, x, y0, u)}"/>' for p in polys)
-            shapes.append(f'<g clip-path="url(#{cid})">{body}</g>')
-        x += (gw + TRACK) * u
-    return defs, shapes, GH * u
+def width(s, family, size):
+    f = font(family)
+    cmap, hmtx, upm = f.getBestCmap(), f["hmtx"], f["head"].unitsPerEm
+    adv = sum(hmtx[cmap.get(ord(ch), cmap[ord(" ")])][0] for ch in s)
+    return adv / upm * size + FACES[family][1] * size * len(s)
 
 
-# ---- BUILD -----------------------------------------------------------------
+# ---- DOCUMENT --------------------------------------------------------------
 
 
 class Doc:
     def __init__(self):
         self.defs, self.body = [], []
-        self.chars = {"sg": set(), "mono": set()}
+        self.chars = {k: set() for k in FACES}
 
     def add(self, s):
         self.body.append(s)
 
-    def text(self, x, y, s, size, family="mono", fill=INK, anchor="start", extra=""):
+    def text(self, x, y, s, size, family="mono", fill="text", anchor="start", extra=""):
         self.chars[family].update(s)
-        self.add(f'<text x="{x:g}" y="{y:g}" class="{family}" font-size="{size}" fill="{fill}" '
-                 f'text-anchor="{anchor}"{extra}>{escape(s)}</text>')
+        self.add(f'<text x="{x:.1f}" y="{y:.1f}" class="{family}" font-size="{size}" '
+                 f'fill="{C.get(fill, fill)}" text-anchor="{anchor}"{extra}>{escape(s)}</text>')
 
-    def rect(self, x, y, w, h, fill, extra=""):
-        self.add(f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" fill="{fill}"{extra}/>')
+    def rect(self, x, y, w, h, fill, rx=0, extra=""):
+        self.add(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" '
+                 f'fill="{C.get(fill, fill)}"{extra}/>')
 
-    def line(self, x1, y1, x2, y2, stroke=INK, sw=1.2):
-        self.add(f'<line x1="{x1:g}" y1="{y1:g}" x2="{x2:g}" y2="{y2:g}" stroke="{stroke}" stroke-width="{sw}"/>')
+    def frame(self, x, y, w, h, stroke, rx=0, sw=1):
+        self.add(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" '
+                 f'fill="none" stroke="{C.get(stroke, stroke)}" stroke-width="{sw}"/>')
 
-
-def crosshair(d, x, y, arm):
-    d.line(x - arm, y, x + arm, y, sw=1.4)
-    d.line(x, y - arm, x, y + arm, sw=1.4)
-
-
-def barcode(d, x, y, h, rnd, width):
-    cx = x
-    while cx < x + width:
-        w = rnd.choice([1, 1, 2, 3])
-        d.rect(cx, y, w, h, INK)
-        cx += w + rnd.choice([1, 2, 2, 3])
+    def line(self, x1, y1, x2, y2, stroke="line", sw=1):
+        self.add(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+                 f'stroke="{C.get(stroke, stroke)}" stroke-width="{sw}"/>')
 
 
-def dot_matrix(d, x, y, cols, rows, step):
-    for r in range(rows):
-        for c in range(cols):
-            k = (c / (cols - 1)) * (r / (rows - 1))
-            rad = step * 0.46 * k
-            if rad > 0.35:
-                d.add(f'<circle cx="{x + c * step:g}" cy="{y + r * step:g}" r="{rad:.2f}" fill="{INK}"/>')
+# ---- PIECES ----------------------------------------------------------------
 
 
-def fade(y, top, bot):
-    """Dense in the middle of the span, thin at both ends."""
-    t = (y - top) / (bot - top)
-    return math.sin(math.pi * t) ** 0.6
+def icon(d, kind, x, y, color):
+    """12 px glyphs drawn from rectangles, top-left at (x, y)."""
+    c = C[color]
+    if kind == "purple":
+        d.frame(x + 1, y + 1, 10, 10, c, sw=1.6)
+        d.rect(x + 4, y + 4, 4, 4, c)
+    elif kind == "green":
+        for i in range(3):
+            d.rect(x, y + 1 + i * 4, 12, 2.4, c)
+    elif kind == "blue":
+        d.add(f'<path d="M{x + 6} {y} L{x + 12} {y + 3.5} V{y + 8.5} L{x + 6} {y + 12} L{x} {y + 8.5} '
+              f'V{y + 3.5} Z" fill="none" stroke="{c}" stroke-width="1.6"/>')
+        d.rect(x + 4.5, y + 4.5, 3, 3, c)
+    elif kind == "lime":
+        d.rect(x, y + 4.5, 12, 3, c)
+        d.rect(x + 4.5, y, 3, 12, c)
 
 
-def corruption(d, rnd, xc, y_top, y_bot, spread):
-    """Pixel dissolve around a vertical line, in runs of square cells."""
-    cell = 6
-    groups = {"a": [], "b": []}
-    palette = [(BLUE, 0.46), (INK, 0.22), (RED, 0.14), (PAPER, 0.10), (LIME, 0.08)]
-    for y in range(y_top, y_bot, cell):
-        x = int(xc - spread * 2.2) // cell * cell
-        while x < xc + spread * 2.2:
-            p = 0.5 * fade(y, y_top, y_bot) * math.exp(-((x - xc) / spread) ** 2)
-            if rnd.random() < p:
-                run = rnd.choice([1, 1, 1, 2, 2, 3, 4, 6])
-                r = rnd.random()
-                for color, weight in palette:
-                    r -= weight
-                    if r <= 0:
-                        break
-                g = "b" if rnd.random() < 0.18 else "a"
-                groups[g].append(f'<rect x="{x}" y="{y}" width="{run * cell}" height="{cell}" fill="{color}"/>')
-                x += run * cell
-            else:
-                x += cell
-    d.add('<g class="px">' + "".join(groups["a"]) + "</g>")
-    d.add('<g class="px flicker">' + "".join(groups["b"]) + "</g>")
+def ring(d, cx, cy, r, color, sw=2.4):
+    d.add(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{C.get(color, color)}" '
+          f'stroke-width="{sw}" stroke-dasharray="{r * 4.6:.1f} {r * 1.6:.1f}" '
+          f'transform="rotate(-60 {cx} {cy})"/>')
 
 
-def grid_patch(d, x, y, w, h, step, color):
-    d.rect(x, y, w, h, color)
-    lines = []
-    for gx in range(1, int(w // step)):
-        lines.append(f'<line x1="{x + gx * step}" y1="{y}" x2="{x + gx * step}" y2="{y + h}"/>')
-    for gy in range(1, int(h // step)):
-        lines.append(f'<line x1="{x}" y1="{y + gy * step}" x2="{x + w}" y2="{y + gy * step}"/>')
-    d.add(f'<g stroke="{PAPER}" stroke-width="0.8">{"".join(lines)}</g>')
+def keycap(d, x, y, label, size=10):
+    w = max(14, width(label, "monob", size) + 8)
+    d.frame(x, y, w, 14, "muted", rx=2, sw=1)
+    d.text(x + w / 2, y + 10.5, label, size, "monob", "muted", anchor="middle")
+    return w
+
+
+def crosshair(d, x, y, arm, color="lime", sw=1):
+    d.line(x - arm, y, x + arm, y, color, sw)
+    d.line(x, y - arm, x, y + arm, color, sw)
+
+
+def top_bar(d):
+    x, y = 28, 18
+    w = 26 + width(HANDLE, "wide", 11) + 12
+    d.rect(x, y, w, 24, "chip", rx=12)
+    ring(d, x + 14, y + 12, 6, "ink", 2.2)
+    d.text(x + 26, y + 16.5, HANDLE, 11, "wide", "ink")
+    x += w - 2
+    d.rect(x, y, 46, 24, "bronze", rx=12)
+    d.add(f'<rect x="{x - 2}" y="{y}" width="14" height="24" fill="{C["bronze"]}"/>')
+    d.line(x + 8, y + 12, x + 18, y + 12, "ink", 1.2)
+    d.rect(x + 11, y + 10, 4, 4, "ink")
+    d.text(x + 30, y + 16.5, REGION, 10, "monob", "ink", anchor="middle")
+    x += 46 + 18
+    for label, kind in STACK:
+        icon(d, kind, x, y + 6, kind)
+        d.text(x + 18, y + 16, label, 11, "monob")
+        x += 18 + width(label, "monob", 11) + 18
+
+    # Tabs, right aligned
+    widths = [width(t, "wide", 9.5) + 22 for t in TABS]
+    x = W - 28 - 16 - 8 - sum(widths) - 6 * (len(TABS) - 1)
+    x -= 16 + 8
+    keycap(d, x, y + 5, "Q")
+    x += 22
+    for i, (t, w) in enumerate(zip(TABS, widths)):
+        d.rect(x, y + 1, w, 22, "chip" if i == 0 else "tab", rx=3)
+        d.text(x + w / 2, y + 16, t, 9.5, "wide", "ink" if i == 0 else "muted", anchor="middle")
+        x += w + 6
+    keycap(d, x + 2, y + 5, "E")
+
+
+def mosaic(d, rnd, x0, x1, y0, y1, cell, side):
+    """Wall of teal screen tiles that fades toward the centre."""
+    tiles, flick = [], []
+    for y in range(y0, y1, cell):
+        for x in range(x0, x1, cell):
+            t = (x - x0) / (x1 - x0)
+            edge = (1 - t) if side == "left" else t
+            if rnd.random() > 0.08 + 0.8 * edge ** 1.4:
+                continue
+            a = rnd.choice([0.06, 0.1, 0.14, 0.2, 0.3, 0.45]) * (0.2 + 0.8 * edge)
+            s = cell - 2
+            tile = f'<rect x="{x}" y="{y}" width="{s}" height="{s}" fill="{C["teal"]}" opacity="{a:.2f}"/>'
+            (flick if rnd.random() < 0.06 else tiles).append(tile)
+    d.add("<g>" + "".join(tiles) + "</g>")
+    d.add('<g class="flick">' + "".join(flick) + "</g>")
+
+
+def scene(d, rnd):
+    top, bot = BAR_TOP, BAR_BOT
+    d.defs.append(
+        '<radialGradient id="glow" cx="50%" cy="48%" r="60%">'
+        f'<stop offset="0" stop-color="{C["teal"]}" stop-opacity="0.22"/>'
+        f'<stop offset="1" stop-color="{C["teal"]}" stop-opacity="0"/></radialGradient>'
+        '<pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">'
+        '<rect width="4" height="1" fill="#000" opacity="0.35"/></pattern>'
+    )
+    d.rect(0, top, W, bot - top, "url(#glow)")
+    mosaic(d, rnd, 0, 272, top + 6, bot - 6, 16, "left")
+    mosaic(d, rnd, 608, W, top + 6, bot - 6, 16, "right")
+    d.rect(0, top, W, bot - top, "url(#scan)")
+
+    # Corner reticles with labels
+    for cx, cy, anchor in [(20, top + 18, "start"), (W - 20, top + 18, "end"),
+                           (20, bot - 16, "start"), (W - 20, bot - 16, "end")]:
+        crosshair(d, cx, cy, 9)
+        tx = cx + 16 if anchor == "start" else cx - 16
+        d.text(tx, cy + 3, CORNER, 8.5, "mono", "lime", anchor=anchor)
+
+
+
+def banner(d):
+    bx, bw = 128, W - 256
+    by, top_h, bot_h = 178, 70, 30
+    bh = top_h + bot_h
+
+    # Side rails with square markers
+    for yy in (by, by + bh):
+        d.line(bx - 52, yy, bx - 8, yy, "lime", 1)
+        d.line(bx + bw + 8, yy, bx + bw + 52, yy, "lime", 1)
+        d.rect(bx - 12, yy - 4, 8, 8, "lime")
+        d.rect(bx + bw + 4, yy - 4, 8, 8, "lime")
+    for xx in (bx - 52, bx + bw + 52):
+        d.line(xx, by - 18, xx, by + 18, "lime", 1)
+        d.line(xx, by + bh - 18, xx, by + bh + 18, "lime", 1)
+
+    d.rect(bx, by, bw, bh, "lime")
+    d.line(bx, by + top_h, bx + bw, by + top_h, "ink", 1)
+    for cx, cy in [(bx + 6, by + 6), (bx + bw - 14, by + 6), (bx + 6, by + bh - 14), (bx + bw - 14, by + bh - 14)]:
+        d.frame(cx, cy, 8, 8, "ink", sw=1)
+
+    # Name with crosshair flanks
+    size = 46
+    nw = width(NAME, "serif", size)
+    mid = W / 2
+    d.text(mid, by + 51, NAME, size, "serif", "ink", anchor="middle")
+    for sgn in (-1, 1):
+        x_in = mid + sgn * (nw / 2 + 16)
+        x_out = mid + sgn * (nw / 2 + 74)
+        d.line(x_in, by + 35, x_out, by + 35, "ink", 1)
+        crosshair(d, x_in + sgn * 20, by + 35, 10, "ink", 1)
+
+    d.text(mid, by + top_h + 20, ROLE, 12.5, "wide", "ink", anchor="middle")
+
+    # Above the banner
+    d.rect(bx, by - 30, 8, 3, "lime")
+    d.rect(bx + 10, by - 30, 3, 3, "lime")
+    d.rect(bx + 15, by - 30, 12, 3, "lime")
+    d.text(bx, by - 14, "SYS SCAN [YES]", 8.5, "mono", "lime")
+
+    # Below the banner: stack review line
+    y = by + bh + 24
+    d.text(bx, y, REVIEW, 8.5, "mono", "lime")
+    x = bx
+    for label, _ in STACK:
+        seg = f"{label} . . . . . . OK"
+        d.text(x, y + 14, seg, 8.5, "mono", "lime", extra=' opacity="0.75"')
+        x += width(seg, "mono", 8.5) + 22
+
+    # Source block, right
+    for i, s in enumerate(SOURCE):
+        d.text(bx + bw, by - 26 + i * 12, s, 8.5, "mono", "muted", anchor="end")
+
+
+def bottom_bar(d):
+    y = BAR_BOT
+    d.rect(0, y, W, H - y, "bar")
+    d.line(0, y, W, y, "line", 1)
+    x, ty = 28, y + 26
+    for key, label in KEYS:
+        w = keycap(d, x, ty - 11, key)
+        d.text(x + w + 8, ty, label, 11, "mono")
+        x += w + 8 + width(label, "mono", 11) + 26
+
+    # Round controls, right
+    x = W - 28
+    for kind in ("help", "gear", "mail"):
+        x -= 26
+        d.rect(x, ty - 14, 26, 20, "tab", rx=4)
+        if kind == "help":
+            d.text(x + 13, ty, "?", 11, "monob", "muted", anchor="middle")
+        elif kind == "gear":
+            ring(d, x + 13, ty - 4, 5, "muted", 2)
+        else:
+            d.frame(x + 7, ty - 9, 12, 9, "muted", sw=1.2)
+        x -= 6
+    x -= 12
+    for i in range(3):
+        cx = x - 14 - i * 30
+        if i == 1:
+            d.add(f'<circle cx="{cx}" cy="{ty - 4}" r="13" fill="#1C1F22" stroke="{C["lime"]}" stroke-width="1.4"/>')
+            ring(d, cx, ty - 4, 6, "lime", 2.6)
+        else:
+            d.add(f'<circle cx="{cx}" cy="{ty - 4}" r="11" fill="{C["tab"]}"/>')
+            crosshair(d, cx, ty - 4, 4, "muted", 1.2)
 
 
 def build():
     d = Doc()
     rnd = random.Random(SEED)
-
-    # Fields
-    d.rect(0, 0, W, SPLIT, LIME)
-    d.rect(0, SPLIT, W, H - SPLIT, PAPER)
-
-    # Top label row
-    cols = [M, 210, W - M]
-    for i, (x, s) in enumerate(zip(cols, TOP)):
-        d.text(x, 30, s, 10.5, anchor="end" if i == len(TOP) - 1 else "start")
-    d.line(M, 40, W - M, 40, sw=1)
-    barcode(d, 300, 18, 14, rnd, 90)
-
-    # Name
-    defs, shapes, nh = name_glyphs(NAME, M, 64, W - 2 * M)
-    d.defs.extend(defs)
-    d.defs.append('<g id="name">' + "".join(shapes) + "</g>")
-    ny0, ny1 = 64, 64 + nh
-    d.add(f'<use href="#name" fill="{RED}" transform="translate(2.5 0)"/>')
-    d.add(f'<use href="#name" fill="{BLUE}" transform="translate(-2.5 0)"/>')
-    d.add(f'<use href="#name" fill="{INK}"/>')
-
-    # Displaced slices of the name
-    gap = NAME_GAP[0]
-    slices = [(gap + 30, W - M + 4, ny0 + nh * 0.27, 12, 9, INK),
-              (M - 4, gap - 30, ny0 + nh * 0.80, 5, -12, BLUE)]
-    for i, (x0, x1, sy, sh, dx, color) in enumerate(slices):
-        d.defs.append(f'<clipPath id="s{i}"><rect x="{x0 - dx:g}" y="{sy:.1f}" width="{x1 - x0:g}" height="{sh}"/></clipPath>')
-        d.rect(x0, sy, x1 - x0, sh, LIME)
-        d.add(f'<g class="jit j{i}"><use href="#name" fill="{color}" transform="translate({dx} 0)" '
-              f'clip-path="url(#s{i})"/></g>')
-
-    # Stencil cut through the name
-    d.rect(0, ny0 + nh * 0.64, W, 2.2, LIME)
-
-    # Crosshairs and caption under the name
-    cy = ny1 + 34
-    crosshair(d, M + 22, cy, 22)
-    crosshair(d, W - M - 22, cy, 22)
-    d.text(W - M - 64, cy + 4, CAPTION[1], 11, anchor="end")
-    d.text(W - M - 64 - len(CAPTION[1]) * 11 * 0.624 - 14, cy + 4, CAPTION[0], 12, family="sg", anchor="end")
-    dot_matrix(d, M + 64, SPLIT - 42, 26, 4, 8)
-
-    # Spaced rows on the paper field
-    rows_y = [SPLIT + 96, SPLIT + 190]
-    for row, y in zip(ROWS, rows_y):
-        letters = list(row)
-        n = len(letters)
-        step = (W - 2 * M - 40) / (n - 1)
-        for i, ch in enumerate(letters):
-            if ch != " ":
-                d.text(M + 20 + i * step, y, ch, 84, family="sg", anchor="middle")
-    d.text(-30, rows_y[0], "=", 84, family="sg")
-    d.text(W + 30, rows_y[0], ">", 84, family="sg", anchor="end")
-    d.text(-34, rows_y[1], "<", 84, family="sg")
-    d.text(W + 14, rows_y[1], ":", 84, family="sg", anchor="end")
-
-    # Corruption crossing both fields
-    gx = NAME_GAP[0]
-    grid_patch(d, gx - 44, 200, 36, 48, 6, BLUE)
-    grid_patch(d, gx + 14, 296, 30, 60, 6, BLUE)
-    corruption(d, rnd, gx, 96, 520, 34)
-
-    # Footer
-    fy = H - 44
-    d.line(M, fy - 22, W - M, fy - 22, sw=1)
-    d.add(f'<circle cx="{M + 12}" cy="{fy + 4}" r="11" fill="none" stroke="{INK}" stroke-width="3.2" '
-          f'stroke-dasharray="54 15" transform="rotate(-40 {M + 12} {fy + 4})"/>')
-    d.rect(M + 9, fy + 1, 6, 6, INK)
-    for i, s in enumerate(FOOT_LEFT):
-        d.text(M + 36, fy + i * 13, s, 10.5)
-    cx = W / 2
-    d.add(f'<rect x="{cx - 10}" y="{fy - 12}" width="20" height="34" rx="10" fill="none" stroke="{INK}" stroke-width="1.2"/>')
-    d.rect(cx - 3, fy - 5, 6, 6, INK)
-    d.add(f'<polygon points="{cx - 4},{fy + 14} {cx + 4},{fy + 14} {cx},{fy + 7}" fill="{INK}"/>')
-    rx = W - M - 30
-    for i, s in enumerate(FOOT_RIGHT):
-        d.text(rx - 12, fy + i * 13, s, 10.5, anchor="end")
-    d.rect(rx, fy - 10, 15, 26, RED)
-    d.rect(rx + 15, fy - 10, 15, 26, BLUE)
-
+    d.rect(0, 0, W, H, "bg")
+    scene(d, rnd)
+    d.rect(0, 0, W, BAR_TOP, "bg", extra=' opacity="0.85"')
+    d.line(0, BAR_TOP, W, BAR_TOP, "line", 1)
+    top_bar(d)
+    banner(d)
+    bottom_bar(d)
     return d
 
 
 # ---- OUTPUT ----------------------------------------------------------------
 
 
-def font_face(file, family, chars):
-    font = TTFont(FONTS / file)
+def font_face(family, chars):
+    f = TTFont(FONTS / FACES[family][0])
     opts = subset.Options()
     opts.flavor = "woff2"
     opts.layout_features = ["kern"]
     sub = subset.Subsetter(opts)
-    sub.populate(text="".join(sorted(chars)))
-    sub.subset(font)
-    font.flavor = "woff2"
+    sub.populate(text="".join(sorted(chars)) or " ")
+    sub.subset(f)
+    f.flavor = "woff2"
     buf = io.BytesIO()
-    font.save(buf)
+    f.save(buf)
     data = base64.b64encode(buf.getvalue()).decode()
     return f"@font-face{{font-family:'{family}';src:url(data:font/woff2;base64,{data}) format('woff2');}}"
 
 
-CSS_MOTION = """
-.jit{animation:jit 5.2s steps(1) infinite}
-.j1{animation-delay:-1.3s}.j2{animation-delay:-2.9s}.j3{animation-delay:-4.1s}
-@keyframes jit{0%,86%,100%{transform:translateX(0)}88%{transform:translateX(-18px)}
-90%{transform:translateX(11px)}92%{transform:translateX(-5px)}}
-.flicker{animation:flk 3.7s steps(1) infinite}
-@keyframes flk{0%,60%,100%{opacity:1}62%{opacity:0}66%{opacity:1}68%{opacity:0}70%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.jit,.flicker{animation:none}}
-"""
-
-
 def render(d):
-    css = (
-        font_face("SpaceGrotesk-Medium.woff2", "SG", d.chars["sg"])
-        + font_face("DMMono-Medium.woff2", "DMM", d.chars["mono"])
-        + ".sg{font-family:'SG',sans-serif;font-weight:500;letter-spacing:-0.02em}"
-        + ".mono{font-family:'DMM',ui-monospace,monospace;font-weight:500;letter-spacing:0.04em;white-space:pre}"
-        + CSS_MOTION.replace("\n", "")
-    )
+    css = "".join(font_face(fam, ch) for fam, ch in d.chars.items() if ch)
+    for fam, (_, track) in FACES.items():
+        css += f".{fam}{{font-family:'{fam}';letter-spacing:{track}em;white-space:pre}}"
+    css += (".flick{animation:flk 4.3s steps(1) infinite}"
+            "@keyframes flk{0%,55%,100%{opacity:1}57%{opacity:0.2}61%{opacity:1}63%{opacity:0}66%{opacity:1}}"
+            "@media (prefers-reduced-motion:reduce){.flick{animation:none}}")
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
         f'role="img" aria-label="Enzo Farias, full stack developer">\n'
